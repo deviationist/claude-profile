@@ -8,7 +8,7 @@ OAuth credential — environment persists bit-for-bit). Full docs: `README.md`.
 Three words, used precisely: a **profile** is a config dir and holds the state
 (sessions, memory, settings); an **account** is a subscription and is only a
 credential (whose quota a turn spends); a **seat** is the profile+account pair
-in effect, which is what a label like `Personal (Pro)` names. Sessions are
+in effect, which is what a label like `Personal (Max)` names. Sessions are
 per-profile, so accounts are invisible to anything reading a config dir.
 
 - Config (user-edited): `~/.config/claude-profile/config.json`
@@ -127,7 +127,12 @@ What survives is the on-demand *access*-token grant: `_regrant_blob()` does
   (which profile owns this config dir) — the question a statusline must ask,
   since it knows the session's dir but has no meaningful cwd; ties go to the
   profile listing the live account. `label` is composed HERE and rendered
-  verbatim downstream: `display_name` (legacy `display`) / `account_display` from config, no
+  verbatim downstream: profile half = `display_name` (legacy `display`); account
+  half = config `plan_display_names[account]` > `plan_display_names[plan]` >
+  built-in `PLAN_DISPLAY_NAMES[plan]` > raw name (legacy `account_display` read
+  beneath the new key), where `account_plan()` derives the plan id from the
+  snapshot's `organizationType` (+ rate-limit tier for `claude_max`: 5x = Max,
+  20x = Ultra; never the tier alone, Team premium seats report the 5x tier). No
   title-casing heuristics, and each half included only when it disambiguates
   (profile named only if >1 profile exists, account only if the profile is
   serial or `always_label` is true; neither → **empty label**, a valid answer rather than a failure), so a

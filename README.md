@@ -32,7 +32,7 @@ Three words, used precisely throughout:
 |---|---|---|
 | **profile** | a config dir | the state — sessions, memory, settings, per-project trust |
 | **account** | a subscription | the credential, i.e. whose quota a turn spends |
-| **seat** | the profile + account *currently* in effect | what a label like `Personal (Pro)` names |
+| **seat** | the profile + account *currently* in effect | what a label like `Personal (Max)` names |
 
 The split is the reason a swap is cheap: accounts change underneath a profile
 that does not move, so nothing you have built up goes anywhere. It is also why
@@ -143,10 +143,12 @@ reads it:
     "usage_url":  "<claude-code-usage-endpoint-url>",
     "user_agent": "<claude-code-user-agent>"
   },
-  "account_display": {              // OPTIONAL — each account's half of that label
-    "max20x": "Ultra",              // omitted account renders as its own key
-    "max5x":  "Pro"
-  },
+  "plan_display_names": {           // OPTIONAL — each account's half of that label.
+    "ultra":  "Ultra 20x",          // a key is a plan id (free/pro/max/ultra/team/
+    "max20x": "Ultra (home)"        // enterprise) or an account name, which wins.
+  },                                // Default: the plan's own name (see "Seat
+                                    // labels"). The older key `account_display`
+                                    // is still read.
   "always_label": false             // OPTIONAL — true: name the account even when
                                     // the profile holds only one (see "Seat labels")
 }
@@ -453,19 +455,36 @@ statusline — gets the answer here, in **one call**:
 ```console
 $ claude-profile resolve --json --dir ~/.claude-personal
 {"schema":1,"active":true,"profile":"personal","display":"Personal",
- "dir":"/Users/me/.claude-personal","account":"max5x","account_display":"Pro",
- "serial":true,"auto":true,"source":"dir","label":"Personal (Pro)"}
+ "dir":"/Users/me/.claude-personal","account":"max5x","account_display":"Max",
+ "serial":true,"auto":true,"source":"dir","label":"Personal (Max)"}
 ```
 
 `label` is the whole point: consumers render it **verbatim** rather than
 stitching one together from parts they'd have to guess at. Which means the
-naming rules live here, and they're configured, never derived:
+naming rules live here, and no name is ever guessed by title-casing:
 
-- `display_name` (per profile, in config; emitted as `display` in this JSON)
-  and `account_display` (per account) supply the
-  human-facing casing; an unconfigured name renders exactly as written, so a
-  profile called `pm-me` stays `pm-me` instead of being title-cased into
-  nonsense.
+- A profile's half is its `display_name` (in config; emitted as `display` in
+  this JSON), else its key exactly as written, so a profile called `pm-me`
+  stays `pm-me` instead of being title-cased into nonsense.
+- An account's half is its **plan name**, derived from what the API recorded
+  in the account's snapshot at `save`/`auth`. The API still reports the
+  pre-rename Max ids, so the mapping is built in:
+
+  | API reports (`oauthAccount`) | plan id | name |
+  |---|---|---|
+  | `organizationType: claude_free` | `free` | Free |
+  | `organizationType: claude_pro` | `pro` | Pro |
+  | `claude_max` + `organizationRateLimitTier: default_claude_max_5x` | `max` | Max |
+  | `claude_max` + `organizationRateLimitTier: default_claude_max_20x` | `ultra` | Ultra |
+  | `organizationType: claude_team` | `team` | Team |
+  | `organizationType: claude_enterprise` | `enterprise` | Enterprise |
+
+  The family decides and the tier only splits `claude_max`: a Team premium
+  seat reports `default_claude_max_5x` too. `plan_display_names` in config
+  overrides this: keyed by plan id it renames a plan; keyed by account name it
+  names one account, which is how two accounts on the same plan are told
+  apart. No snapshot, or a plan not in the table, renders the account name
+  as written.
 - Each half is included **only when it disambiguates something** — a label
   earns its width by answering "which one am I on?":
 
