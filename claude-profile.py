@@ -319,8 +319,10 @@ def is_serial(cfg, name):
 # account named `max5x` must not be mangled by a title-case heuristic.
 
 def profile_display(cfg, name):
-    """Human-facing name for a profile: config `display`, else the raw name."""
-    return (cfg["profiles"].get(name) or {}).get("display") or name
+    """Human-facing name for a profile: config `display_name` (the older
+    `display` key is still read), else the raw name."""
+    p = cfg["profiles"].get(name) or {}
+    return p.get("display_name") or p.get("display") or name
 
 
 def account_display(cfg, account):
