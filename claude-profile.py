@@ -315,8 +315,8 @@ def is_serial(cfg, name):
 # claude-profile owns the human-facing string for "which seat is this?" —
 # consumers (claude-usage, and through it the statusline) render `label`
 # verbatim rather than composing one from parts they'd have to guess at.
-# Casing/spacing is configured, never derived: a profile named `pm-me` or an
-# account named `max5x` must not be mangled by a title-case heuristic.
+# Names come from config or a fixed table, never from a title-case heuristic:
+# a profile named `pm-me` or an account named `max5x` must not be mangled.
 
 def profile_display(cfg, name):
     """Human-facing name for a profile: config `display_name` (the older
@@ -325,12 +325,69 @@ def profile_display(cfg, name):
     return p.get("display_name") or p.get("display") or name
 
 
+# Anthropic's plan names, keyed by the plan id `account_plan()` derives. The
+# API still reports the pre-2026-10-30 Max ids (`default_claude_max_5x` /
+# `_20x`) for what are now Max and Ultra, so the name can't be read off the
+# API as-is. Config `plan_display_names` overrides or extends this.
+PLAN_DISPLAY_NAMES = {
+    "free": "Free",
+    "pro": "Pro",
+    "max": "Max",
+    "ultra": "Ultra",
+    "team": "Team",
+    "enterprise": "Enterprise",
+}
+
+# organizationType → plan id, for every family that is one plan. `claude_max`
+# is two plans told apart by rate-limit tier, below.
+_PLAN_BY_ORG_TYPE = {
+    "claude_free": "free",
+    "claude_pro": "pro",
+    "claude_team": "team",
+    "claude_enterprise": "enterprise",
+}
+_PLAN_BY_MAX_TIER = {
+    "default_claude_max_5x": "max",
+    "default_claude_max_20x": "ultra",
+}
+
+
+def account_plan(account):
+    """Plan id (a PLAN_DISPLAY_NAMES key) of an account, from the
+    `oauthAccount` its snapshot recorded at save/auth time; None when there
+    is no snapshot or the API reported something unrecognised.
+
+    The family comes from `organizationType`; the tier only splits
+    `claude_max`. Reading the tier alone would be wrong: a Team premium seat
+    reports `default_claude_max_5x` too.
+
+    Snapshot only: this runs on the statusline's render path (`resolve
+    --json`), which must never touch the Keychain."""
+    oa = ((load_snapshot(account) if account else None) or {}).get("oauthAccount") or {}
+    org_type = oa.get("organizationType")
+    if org_type == "claude_max":
+        return _PLAN_BY_MAX_TIER.get(oa.get("organizationRateLimitTier"))
+    return _PLAN_BY_ORG_TYPE.get(org_type)
+
+
 def account_display(cfg, account):
-    """Human-facing name for an account: the top-level `account_display` map
-    (account → string), else the raw name."""
+    """Human-facing name for an account. First hit wins:
+
+    1. config `plan_display_names[<account>]`: names this one account, which
+       is how two accounts on the same plan are told apart
+    2. config `plan_display_names[<plan id>]`: renames a plan, e.g. "ultra"
+    3. the built-in PLAN_DISPLAY_NAMES[<plan id>]
+    4. the raw account name
+
+    The older top-level `account_display` map (account → name) is still read,
+    beneath `plan_display_names`."""
     if not account:
         return None
-    return (cfg.get("account_display") or {}).get(account) or account
+    names = {**(cfg.get("account_display") or {}), **(cfg.get("plan_display_names") or {})}
+    if names.get(account):
+        return names[account]
+    plan = account_plan(account)
+    return (plan and (names.get(plan) or PLAN_DISPLAY_NAMES.get(plan))) or account
 
 
 def compose_label(cfg, profile, account):

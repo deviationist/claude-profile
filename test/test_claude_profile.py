@@ -198,6 +198,12 @@ class ProfileFlags(unittest.TestCase):
 # claude-usage (and through it the statusline) asks exactly one question —
 # "which seat is this?" — and renders `label` verbatim. These tests pin the
 # shape it depends on.
+def snapshot_of(org_type, tier=None):
+    """A saved-account snapshot carrying just the plan fields the API reports."""
+    return {"accountUuid": "u", "oauthAccount": {
+        "organizationType": org_type, "organizationRateLimitTier": tier}}
+
+
 class DisplayLabels(unittest.TestCase):
     CFG = {
         "profiles": {
@@ -206,22 +212,35 @@ class DisplayLabels(unittest.TestCase):
             "work": {"dir": "~/.claude"},
             "pm-me": {"dir": "~/.claude-pm", "accounts": ["solo"]},
         },
-        "account_display": {"max5x": "Pro", "max20x": "Ultra"},
+        "plan_display_names": {"max5x": "Max", "max20x": "Ultra"},
     }
+
+    def setUp(self):
+        # No snapshots: names here come from config alone, and the host's real
+        # state dir is never read.
+        p = mock.patch.object(cp, "load_snapshot", lambda account: None)
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_display_falls_back_to_raw_name(self):
         # No title-case heuristic: an unconfigured name renders as written.
         self.assertEqual(cp.profile_display(self.CFG, "pm-me"), "pm-me")
         self.assertEqual(cp.account_display(self.CFG, "solo"), "solo")
         self.assertEqual(cp.profile_display(self.CFG, "personal"), "Personal")
-        self.assertEqual(cp.account_display(self.CFG, "max5x"), "Pro")
+        self.assertEqual(cp.account_display(self.CFG, "max5x"), "Max")
 
     def test_legacy_display_key_still_read(self):
         cfg = {"profiles": {"old": {"dir": "~/.claude", "display": "Old"}}}
         self.assertEqual(cp.profile_display(cfg, "old"), "Old")
 
+    def test_legacy_account_display_still_read(self):
+        cfg = {"profiles": {}, "account_display": {"a": "Old A", "b": "Old B"},
+               "plan_display_names": {"b": "New B"}}
+        self.assertEqual(cp.account_display(cfg, "a"), "Old A")
+        self.assertEqual(cp.account_display(cfg, "b"), "New B")  # new key wins
+
     def test_account_named_only_when_serial(self):
-        self.assertEqual(cp.compose_label(self.CFG, "personal", "max5x"), "Personal (Pro)")
+        self.assertEqual(cp.compose_label(self.CFG, "personal", "max5x"), "Personal (Max)")
         # One account (or none): the profile name already identifies the seat.
         self.assertEqual(cp.compose_label(self.CFG, "pm-me", "solo"), "pm-me")
         self.assertEqual(cp.compose_label(self.CFG, "work", None), "work")
@@ -234,7 +253,7 @@ class DisplayLabels(unittest.TestCase):
             "profiles": {"personal": {"dir": "~/.claude",
                                       "accounts": ["max20x", "max5x"],
                                       "display_name": "Personal"}},
-            "account_display": {"max20x": "Ultra"},
+            "plan_display_names": {"max20x": "Ultra"},
         }
         self.assertEqual(cp.compose_label(solo, "personal", "max20x"), "Ultra")
 
@@ -248,7 +267,7 @@ class DisplayLabels(unittest.TestCase):
 
     def test_always_label_names_a_lone_account(self):
         solo = {"profiles": {"personal": {"dir": "~/.claude", "accounts": ["max20x"]}},
-                "account_display": {"max20x": "Ultra"}, "always_label": True}
+                "plan_display_names": {"max20x": "Ultra"}, "always_label": True}
         self.assertEqual(cp.compose_label(solo, "personal", "max20x"), "Ultra")
         # still nothing to say when the live account is unknown
         self.assertEqual(cp.compose_label(solo, "personal", None), "")
@@ -256,6 +275,51 @@ class DisplayLabels(unittest.TestCase):
         duo = dict(solo, profiles={**solo["profiles"],
                    "work": {"dir": "~/.claude-work", "accounts": ["w"]}})
         self.assertEqual(cp.compose_label(duo, "personal", "max20x"), "personal (Ultra)")
+
+
+# The API still reports the pre-rename Max ids, so plan names are derived:
+# organizationType picks the family, the rate-limit tier splits claude_max.
+class PlanNames(unittest.TestCase):
+    SNAPS = {
+        "f": snapshot_of("claude_free"),
+        "p": snapshot_of("claude_pro"),
+        "m": snapshot_of("claude_max", "default_claude_max_5x"),
+        "u": snapshot_of("claude_max", "default_claude_max_20x"),
+        "t": snapshot_of("claude_team", "default_claude_max_5x"),  # premium seat
+        "e": snapshot_of("claude_enterprise", "default_raven_enterprise"),
+        "odd": snapshot_of("claude_max", "default_claude_max_99x"),
+        "alien": snapshot_of("claude_galaxy"),
+    }
+    CFG = {"profiles": {}}
+
+    def setUp(self):
+        p = mock.patch.object(cp, "load_snapshot", lambda account: self.SNAPS.get(account))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_built_in_names_need_no_config(self):
+        got = {a: cp.account_display(self.CFG, a) for a in "fpmute"}
+        self.assertEqual(got, {"f": "Free", "p": "Pro", "m": "Max", "u": "Ultra",
+                               "t": "Team", "e": "Enterprise"})
+
+    def test_team_seat_on_max_tier_is_not_max(self):
+        # the tier alone would call this premium Team seat "Max"
+        self.assertEqual(cp.account_plan("t"), "team")
+
+    def test_unrecognised_plan_or_no_snapshot_falls_back_to_account_name(self):
+        for a in ("odd", "alien", "never-saved"):
+            self.assertIsNone(cp.account_plan(a))
+            self.assertEqual(cp.account_display(self.CFG, a), a)
+
+    def test_config_renames_a_plan(self):
+        cfg = {"profiles": {}, "plan_display_names": {"ultra": "Max 20x"}}
+        self.assertEqual(cp.account_display(cfg, "u"), "Max 20x")
+        self.assertEqual(cp.account_display(cfg, "m"), "Max")  # others keep built-ins
+
+    def test_account_name_beats_plan(self):
+        # two accounts on one plan stay distinguishable
+        cfg = {"profiles": {}, "plan_display_names": {"u": "Ultra (home)", "ultra": "U"}}
+        self.assertEqual(cp.account_display(cfg, "u"), "Ultra (home)")
 
 
 class ResolveJson(unittest.TestCase):
@@ -269,15 +333,20 @@ class ResolveJson(unittest.TestCase):
                              "display_name": "Personal"},
                 "work": {"dir": os.path.join(self.tmp, "work")},
             },
-            "account_display": {"max5x": "Pro", "max20x": "Ultra"},
+            # no plan_display_names: the names below come from the snapshots
         }
+        snaps = {"max5x": snapshot_of("claude_max", "default_claude_max_5x"),
+                 "max20x": snapshot_of("claude_max", "default_claude_max_20x")}
         self._load, self._state, self._cur = cp.load_config, cp.load_state, cp.current_account_of
+        self._snap = cp.load_snapshot
         cp.load_config = lambda required=True: self.cfg
         cp.load_state = lambda: {}
         cp.current_account_of = lambda cfg, p: "max5x" if p == "personal" else None
+        cp.load_snapshot = lambda account: snaps.get(account)
 
     def tearDown(self):
         cp.load_config, cp.load_state, cp.current_account_of = self._load, self._state, self._cur
+        cp.load_snapshot = self._snap
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def run_resolve(self, **kw):
@@ -292,7 +361,7 @@ class ResolveJson(unittest.TestCase):
         self.assertTrue(out["active"])
         self.assertEqual(out["profile"], "personal")
         self.assertEqual(out["source"], "dir")
-        self.assertEqual(out["label"], "Personal (Pro)")
+        self.assertEqual(out["label"], "Personal (Max)")
         self.assertEqual(out["schema"], cp.RESOLVE_SCHEMA)
 
     def test_unclaimed_dir_is_inactive_not_an_error(self):
