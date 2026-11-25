@@ -127,7 +127,7 @@ What survives is the on-demand *access*-token grant: `_regrant_blob()` does
   (which profile owns this config dir) — the question a statusline must ask,
   since it knows the session's dir but has no meaningful cwd; ties go to the
   profile listing the live account. `label` is composed HERE and rendered
-  verbatim downstream: `display` / `account_display` from config, no
+  verbatim downstream: `display_name` (legacy `display`) / `account_display` from config, no
   title-casing heuristics, and each half included only when it disambiguates
   (profile named only if >1 profile exists, account only if the profile is
   serial or `always_label` is true; neither → **empty label**, a valid answer rather than a failure), so a

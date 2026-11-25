@@ -202,7 +202,7 @@ class DisplayLabels(unittest.TestCase):
     CFG = {
         "profiles": {
             "personal": {"dir": "~/.claude-personal", "accounts": ["max20x", "max5x"],
-                         "display": "Personal"},
+                         "display_name": "Personal"},
             "work": {"dir": "~/.claude"},
             "pm-me": {"dir": "~/.claude-pm", "accounts": ["solo"]},
         },
@@ -215,6 +215,10 @@ class DisplayLabels(unittest.TestCase):
         self.assertEqual(cp.account_display(self.CFG, "solo"), "solo")
         self.assertEqual(cp.profile_display(self.CFG, "personal"), "Personal")
         self.assertEqual(cp.account_display(self.CFG, "max5x"), "Pro")
+
+    def test_legacy_display_key_still_read(self):
+        cfg = {"profiles": {"old": {"dir": "~/.claude", "display": "Old"}}}
+        self.assertEqual(cp.profile_display(cfg, "old"), "Old")
 
     def test_account_named_only_when_serial(self):
         self.assertEqual(cp.compose_label(self.CFG, "personal", "max5x"), "Personal (Pro)")
@@ -229,7 +233,7 @@ class DisplayLabels(unittest.TestCase):
         solo = {
             "profiles": {"personal": {"dir": "~/.claude",
                                       "accounts": ["max20x", "max5x"],
-                                      "display": "Personal"}},
+                                      "display_name": "Personal"}},
             "account_display": {"max20x": "Ultra"},
         }
         self.assertEqual(cp.compose_label(solo, "personal", "max20x"), "Ultra")
@@ -238,7 +242,7 @@ class DisplayLabels(unittest.TestCase):
         # Nothing varies, so there is nothing to say — an empty label is a
         # valid answer, not a failure.
         solo = {"profiles": {"personal": {"dir": "~/.claude", "accounts": ["only"],
-                                          "display": "Personal"}}}
+                                          "display_name": "Personal"}}}
         self.assertEqual(cp.compose_label(solo, "personal", "only"), "")
         self.assertEqual(cp.compose_label(solo, "personal", None), "")
 
@@ -262,7 +266,7 @@ class ResolveJson(unittest.TestCase):
         self.cfg = {
             "profiles": {
                 "personal": {"dir": self.pdir, "accounts": ["max20x", "max5x"],
-                             "display": "Personal"},
+                             "display_name": "Personal"},
                 "work": {"dir": os.path.join(self.tmp, "work")},
             },
             "account_display": {"max5x": "Pro", "max20x": "Ultra"},

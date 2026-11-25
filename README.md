@@ -119,11 +119,18 @@ reads it:
   "profiles": {
     "personal": {
       "dir": "~/.claude",           // the Claude Code config dir
-      "display": "Personal",        // OPTIONAL — this profile's half of the seat
-                                    // label (see "Seat labels"); default: the key
+      "display_name": "Personal",   // OPTIONAL — this profile's half of the seat
+                                    // label (see "Seat labels"); default: the key.
+                                    // (The older key `display` is still read.)
       "paths": [],                  // cwd prefixes that auto-select this profile
       "accounts": ["max20x", "max5x"],  // credential slots (order = rotation order)
-      "auto": true,                 // rotate off an exhausted account at launch
+      "auto": true,                 // OPTIONAL, default false. Account rotation, not
+                                    // profile selection (that's `paths`): before
+                                    // each launch, if the live account has hit a
+                                    // rate limit, swap to the next account in
+                                    // `accounts` that hasn't. Needs ≥2 accounts and
+                                    // the `oauth` block; never blocks a launch.
+                                    // Toggle: `claude-profile auto on|off`
       "exhaust_credits": false      // false: swap at the rate limit. true: keep
                                     // burning this account's extra-usage credits
                                     // first, swap only when they're near-spent
@@ -454,7 +461,8 @@ $ claude-profile resolve --json --dir ~/.claude-personal
 stitching one together from parts they'd have to guess at. Which means the
 naming rules live here, and they're configured, never derived:
 
-- `display` (per profile) and `account_display` (per account) supply the
+- `display_name` (per profile, in config; emitted as `display` in this JSON)
+  and `account_display` (per account) supply the
   human-facing casing; an unconfigured name renders exactly as written, so a
   profile called `pm-me` stays `pm-me` instead of being title-cased into
   nonsense.

@@ -62,7 +62,7 @@ cat > "$cfgfile" <<'JSON'
   "profiles": {
     "personal": {
       "dir": "~/.claude-personal",
-      "display": "Personal",
+      "display_name": "Personal",
       "paths": ["~/code-private", "~/.zsh"],
       "accounts": ["max20x", "max5x"],
       "auto": true
