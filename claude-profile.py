@@ -732,8 +732,8 @@ def current_account_of(cfg, profile):
 
 def live_sessions(d):
     """Claude Code sessions currently running out of this config dir.
-    Session registry: <dir>/sessions/*.json with a `pid` field (the same
-    source claude-mv uses). A live pid = a live session."""
+    Session registry: <dir>/sessions/*.json with a `pid` field. A live pid
+    = a live session."""
     sessions_dir = os.path.join(expand(d), "sessions")
     live = []
     if not os.path.isdir(sessions_dir):
