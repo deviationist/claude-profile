@@ -32,8 +32,11 @@
 # Caffeinate: on macOS every launch through the wrapper runs under
 # `caffeinate` so the Mac can't idle-sleep mid-session. Knobs in ./.env
 # (see .env.example): CLAUDE_CAFFEINATE=0 opts out, CLAUDE_CAFFEINATE_FLAGS
-# overrides the default `-ims`. No-op on Linux. Clamshell sleep is NOT
-# prevented on Apple Silicon — keep the lid open.
+# overrides the default `-im`. No-op on Linux. Clamshell sleep is NOT
+# prevented on Apple Silicon — keep the lid open. No `-s` by default:
+# macOS honours PreventSystemSleep only on AC power, and on battery
+# caffeinate prints "Failed to create PreventSystemSleep assertion";
+# `-i` already stops idle sleep.
 
 typeset -g _CLAUDE_PROFILE_HOME="${${(%):-%x}:A:h}"
 
@@ -97,7 +100,7 @@ _claude_exec() {
     local CLAUDE_CAFFEINATE CLAUDE_CAFFEINATE_FLAGS
     source "$_CLAUDE_PROFILE_HOME/.env" 2>/dev/null
     _on="${_on:-${CLAUDE_CAFFEINATE:-1}}"
-    _flags="${_flags:-${CLAUDE_CAFFEINATE_FLAGS:--ims}}"
+    _flags="${_flags:-${CLAUDE_CAFFEINATE_FLAGS:--im}}"
     if [[ "$_on" != 0 ]]; then
       caffeinate ${=_flags} command claude "$@"
       return
