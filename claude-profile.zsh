@@ -34,9 +34,9 @@
 # (see .env.example): CLAUDE_CAFFEINATE=0 opts out, CLAUDE_CAFFEINATE_FLAGS
 # overrides the default `-im`. No-op on Linux. Clamshell sleep is NOT
 # prevented on Apple Silicon — keep the lid open. No `-s` by default:
-# macOS honours PreventSystemSleep only on AC power, and on battery
-# caffeinate prints "Failed to create PreventSystemSleep assertion";
-# `-i` already stops idle sleep.
+# macOS honours PreventSystemSleep only on AC power, and `-i` already
+# stops idle sleep. "Failed to create <Type> assertion" is not a flag
+# problem: it is powerd refusing assertions (see _claude_exec).
 
 typeset -g _CLAUDE_PROFILE_HOME="${${(%):-%x}:A:h}"
 
@@ -102,8 +102,16 @@ _claude_exec() {
     _on="${_on:-${CLAUDE_CAFFEINATE:-1}}"
     _flags="${_flags:-${CLAUDE_CAFFEINATE_FLAGS:--im}}"
     if [[ "$_on" != 0 ]]; then
-      caffeinate ${=_flags} command claude "$@"
-      return
+      # macOS 15.8 bug: after days of uptime powerd can start refusing new
+      # sleep assertions system-wide (io_pm_assertion_create 0xe00002bd),
+      # and caffeinate prints "Failed to create <Type> assertion". A dry
+      # run with the same flags spots that and names the fix.
+      if [[ -n "$(caffeinate ${=_flags} true 2>&1)" ]]; then
+        print -u2 "claude: macOS powerd is refusing sleep assertions; running without caffeinate. Fix: sudo killall powerd"
+      else
+        caffeinate ${=_flags} command claude "$@"
+        return
+      fi
     fi
   fi
   command claude "$@"
